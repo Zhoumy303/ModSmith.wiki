@@ -1,9 +1,3 @@
-# ModSmith MVP Development Task List
-
-Based on your MVP design document, I have broken the development work into **12 executable tasks**. Each task has clear inputs, outputs, acceptance criteria, and estimated time. It is recommended to complete them in order, and each task should produce a verifiable result.
-
----
-
 ## Task 0: Project Initialization and Environment Setup
 
 **Goal**: Create the Python project skeleton and configure dependencies and the development environment.
