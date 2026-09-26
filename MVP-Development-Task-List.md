@@ -1,305 +1,360 @@
-## Task 0: Project Initialization and Environment Setup
-
-**Goal**: Create the Python project skeleton and configure dependencies and the development environment.
-
-**Steps**:
-1. Create the project directory `modsmith/`.
-2. Initialize a Python project (recommended: `poetry` or `venv + pip`).
-3. Add dependencies:
-   - `openai` or `anthropic` (LLM calls)
-   - `jsonschema` (blueprint validation)
-   - `jinja2` (Java/JSON template rendering)
-   - `pillow` (placeholder texture generation)
-   - `typer` or `click` (CLI framework)
-   - `rich` (beautified terminal output)
-4. Create the directory structure:
-   ```
-   modsmith/
-   ├── modsmith/
-   │   ├── __init__.py
-   │   ├── cli.py
-   │   ├── blueprint/
-   │   │   ├── schema.json
-   │   │   ├── validator.py
-   │   │   └── examples/
-   │   ├── llm/
-   │   │   └── client.py
-   │   ├── generator/
-   │   │   ├── project.py
-   │   │   ├── java.py
-   │   │   ├── resources.py
-   │   │   └── textures.py
-   │   ├── verifier/
-   │   │   └── gradle.py
-   │   └── templates/
-   │       ├── fabric-project/
-   │       ├── java/
-   │       └── resources/
-   ├── tests/
-   ├── pyproject.toml
-   └── README.md
-   ```
-
-**Acceptance Criteria**: `poetry install` or `pip install -e .` succeeds, and `modsmith --help` displays CLI help.
-
-**Estimated Time**: 0.5 day
+> **Version baseline**: Minecraft 26.2, Fabric Loader 0.19.5, Loom 1.17-SNAPSHOT, Fabric API 0.161.0+26.2, Java 25.  
+> **Version configuration**: All version numbers are centrally managed in `modsmith/config.py`.  
+> **Current MVP scope**: Supports three item types: `basic`, `food`, and `tool` (`fuel` is not implemented for now due to Fabric API version compatibility issues).  
+> **Interaction modes**: Dual modes: Chat (requirements clarification) + Execute (direct generation). The Web UI opens Chat by default.
 
 ---
 
-## Task 1: Define the Blueprint Schema
+## Task 1: Project Initialization and Environment Setup
 
-**Goal**: Write a JSON Schema file that specifies the structure and constraints of the blueprint.
+**Corresponding document**: `3.1 Project Initialization and Environment Setup.md`
 
-**Steps**:
-1. Define the schema in `modsmith/blueprint/schema.json`, covering:
-   - Global fields: `mod_id`, `package_name`, `minecraft_version`, `fabric_loader_version`
-   - `items` array, where each item contains:
-     - Required: `id`, `type`, `display_name_en`
-     - Optional: `display_name_zh`, `texture`
-     - `type` enum: `basic`, `food`, `fuel`, `tool`
-     - Fields conditionally required based on `type` (e.g., `food` requires `nutrition`, `saturation`, `always_edible`, `effects`)
-2. Handwrite 2–3 example blueprints and place them under `modsmith/blueprint/examples/` for few-shot prompting.
+**Goal**: Create the Python project skeleton, configure dependencies and the development environment, and implement the LLM invocation module.
 
-**Acceptance Criteria**: Example blueprints pass `jsonschema.validate()`; invalid blueprints (e.g., missing required fields) are rejected.
+**Key outputs**:
 
-**Estimated Time**: 0.5 day
+- `pyproject.toml`, `.venv/`, directory structure
+- `modsmith/config.py` (centralized version management)
+- `modsmith/cli.py` (basic CLI skeleton)
+- `.env` (Zhipu API key)
+- `generate_blueprint()` function in `modsmith/llm/client.py`
 
----
+**Notes**:
 
-## Task 2: Prepare the Fabric Project Template
-
-**Goal**: Create a parameterized project template based on `fabric-example-mod`.
-
-**Steps**:
-1. Copy `fabric-example-mod` to `modsmith/templates/fabric-project/`.
-2. Replace the following with Jinja2 placeholders:
-   - `build.gradle`: `mod_id`, `version`, `package_name`
-   - `gradle.properties`: `minecraft_version`, `fabric_loader_version`
-   - `fabric.mod.json`: `id`, `name`, `entrypoints`, `depends`
-   - Main entry class `ExampleMod.java`: package name, `MOD_ID`
-3. Ensure all files that need dynamic generation in the template use `{{ variable }}` syntax.
-
-**Acceptance Criteria**: Rendering the template with a set of fake data produces a compilable Fabric project.
-
-**Estimated Time**: 1 day
+- Write all version numbers to `config.py` to avoid hardcoding.
+- Use Zhipu GLM as the LLM backend. Base URL: `https://open.bigmodel.cn/api/anthropic`.
+- The system prompt includes the complete Schema, few-shot examples, required-field descriptions, and version requirements.
+- When loading examples, override version fields with values from `config.py`.
+- Dependencies include `anthropic`, `jsonschema`, `jinja2`, `pillow`, `typer`, `rich`, and `python-dotenv`.
 
 ---
 
-## Task 3: Implement the LLM Calling Module
+## Task 2: Define Blueprint Schema
 
-**Goal**: Wrap LLM calls so that natural language input produces structured blueprint JSON.
+**Corresponding document**: `3.2 Define Blueprint Schema.md`
 
-**Steps**:
-1. Implement `generate_blueprint(user_input: str) -> dict` in `modsmith/llm/client.py`.
-2. Build the System Prompt, including:
-   - Role definition: "You are a Minecraft mod blueprint generator."
-   - Complete Schema definition
-   - 2–3 few-shot example blueprints
-   - Output format requirement: "Output only JSON, nothing else."
-3. Call the LLM API (Claude or DeepSeek), enabling JSON mode if supported.
-4. Parse the response into a Python dict; raise an exception if parsing fails.
+**Goal**: Write a JSON Schema to constrain the blueprint structure output by the LLM.
 
-**Acceptance Criteria**: Inputting "create an apple that restores 4 hunger points when eaten" returns a blueprint dict that conforms to the Schema.
+**Key outputs**:
 
-**Estimated Time**: 1 day
+- `modsmith/blueprint/schema.json`
+- Three examples under `modsmith/blueprint/examples/` (basic, food, tool)
 
----
+**Notes**:
 
-## Task 4: Implement the Blueprint Validation Module
-
-**Goal**: Strictly validate the LLM-output blueprint and feed failures back to the LLM for correction.
-
-**Steps**:
-1. Implement `validate_blueprint(blueprint: dict) -> None` in `modsmith/blueprint/validator.py`.
-2. Use `jsonschema` to load `schema.json` and validate.
-3. Catch validation errors and format them into human-readable text.
-4. Integrate retry logic into `generate_blueprint`:
-   - If validation fails, append the error message to the prompt and let the LLM regenerate.
-   - Retry up to 3 times.
-
-**Acceptance Criteria**: Passing a blueprint missing required fields raises a clear error; passing a valid blueprint validates successfully.
-
-**Estimated Time**: 0.5 day
+- Use `allOf` + `if-then` to implement conditional required fields.
+- `mod_id` and item `id` use `pattern` to restrict naming format.
+- Keep version field descriptions generic; concrete values are determined by `config.py`.
+- Version numbers in example files are automatically overridden by `_load_examples()`.
 
 ---
 
-## Task 5: Implement the Project Generator (Template Rendering)
+## Task 3: Prepare Fabric Project Template
 
-**Goal**: Generate a complete Fabric project directory from the blueprint.
+**Corresponding document**: `3.3 Prepare Fabric Project Template.md`
 
-**Steps**:
-1. Implement `generate_project(blueprint: dict, output_dir: Path) -> None` in `modsmith/generator/project.py`.
-2. Use Jinja2 to render templates:
-   - Read all files under `modsmith/templates/fabric-project/`.
-   - Replace `{{ mod_id }}`, `{{ package_name }}`, etc. with values from the blueprint.
-   - Handle package path conversion (`com.example` → `com/example`).
-3. Create the output directory and write the rendered files to the correct paths.
-4. For multiple items, generate the corresponding Java classes and resource files (see Task 6).
+**Goal**: Convert `fabric-example-mod` into a parameterized template compatible with Minecraft 26.2+.
 
-**Acceptance Criteria**: Given a blueprint containing only basic information, a complete project directory is generated, and the directory structure matches `fabric-example-mod`.
+**Key outputs**:
 
-**Estimated Time**: 1 day
+- Parameterized templates under `modsmith/templates/fabric-project/`
+- `render_project()` function in `modsmith/generator/project.py`
 
----
+**Notes**:
 
-## Task 6: Implement the Java Code Generator
-
-**Goal**: Generate the corresponding Java registration code for each item.
-
-**Steps**:
-1. Implement item registration code generation in `modsmith/generator/java.py`.
-2. For the MVP, adopt the approach of **generating independent classes** to avoid modifying existing files:
-   - Generate `ModItemsGenerated.java`, containing registration code for all items.
-   - Generate `ModItemIdsGenerated.java`, containing IDs for all items.
-   - Call `ModItemsGenerated.initialize()` in the main entry class.
-3. Generate different code based on the item `type`:
-   - `basic`: `new Item.Properties()`
-   - `food`: `new Item.Properties().food(...)`, including `FoodProperties` and `Consumable`
-   - `fuel`: Register `FuelValueEvents` in `initialize()`
-   - `tool`: Generate `SwordItem`, `AxeItem`, etc. according to the tool type
-4. Use Jinja2 templates to render Java code, ensuring syntactic correctness.
-
-**Acceptance Criteria**: After generating code for each item type, the project compiles via `./gradlew build`.
-
-**Estimated Time**: 2 days
+- Remove Yarn mappings; use official Mojang mappings.
+- Use the `net.fabricmc.fabric-loom` plugin, Java 25, and Gradle 9.5.1.
+- Remove all Mixin and `client` entry points.
+- In `fabric.mod.json`, `depends` uses `~{{ minecraft_version }}`.
+- `ExampleMod.java` does not call `ModItemsGenerated` for now.
 
 ---
 
-## Task 7: Implement the Resource File Generator
+## Task 4: Implement Blueprint Validation Module
 
-**Goal**: Generate model JSON, translation files, and client item definitions for each item.
+**Corresponding document**: `3.4 Implement Blueprint Validation.md`
 
-**Steps**:
-1. Implement in `modsmith/generator/resources.py`:
-   - Generate `assets/<mod_id>/items/<id>.json` (client item definition)
-   - Generate `assets/<mod_id>/models/item/<id>.json` (model, `item/generated` or `item/handheld`)
-   - Update `assets/<mod_id>/lang/en_us.json` and `zh_cn.json` (append translation key-value pairs)
-2. For multiple items, merge and write into the same `en_us.json` and `zh_cn.json`.
-3. Ensure paths and filenames conform to Fabric specifications.
+**Goal**: Validate the blueprint returned by the LLM against the Schema; on failure, feed back corrections.
 
-**Acceptance Criteria**: The generated resource files allow the item to display the correct name and model in-game.
+**Key outputs**:
 
-**Estimated Time**: 1 day
+- `validate_blueprint()` and `generate_validated_blueprint()` in `modsmith/blueprint/validator.py`
 
----
+**Notes**:
 
-## Task 8: Implement the Texture Generator
-
-**Goal**: Generate placeholder textures for each item or call an image API.
-
-**Steps**:
-1. Implement `generate_texture(item_id: str, output_path: Path, size: int = 16) -> None` in `modsmith/generator/textures.py`.
-2. In the MVP phase, use Pillow to generate placeholder images:
-   - Create a 16x16 pixel PNG.
-   - Use the hash of the item ID to generate a random color, ensuring each item has a different color.
-   - Optionally, draw simple geometric shapes (circles, squares) as placeholders.
-3. If the blueprint has a `texture` field and it is not `"auto"`, copy the texture from the specified path.
-4. Later, this can be extended to call DALL-E or Stable Diffusion APIs.
-
-**Acceptance Criteria**: Each item has a corresponding PNG texture file that displays correctly in-game.
-
-**Estimated Time**: 0.5 day
+- In retry feedback, list required fields and suggested default values for each type.
+- Handle `jsonschema.ValidationError` and `json.JSONDecodeError` separately.
+- Retry at most 3 times; throw `RuntimeError` on failure.
 
 ---
 
-## Task 9: Implement the Compile Verification Module
+## Task 5: Implement Project Generator
 
-**Goal**: Automatically run `./gradlew build` and feed failures back to the LLM to correct the blueprint.
+**Corresponding document**: `3.5 Implement Project Generator.md`
 
-**Steps**:
-1. Implement `run_gradle_build(project_dir: Path) -> BuildResult` in `modsmith/verifier/gradle.py`.
-2. Use `subprocess.run` to execute `./gradlew build` (use `gradlew.bat` on Windows).
-3. Capture stdout and stderr, and parse whether it succeeded.
-4. Implement `build_with_retry(blueprint, max_retries=3)`:
-   - Generate project files → compile → if it fails, send the error log and current blueprint to the LLM, let the LLM correct the blueprint → regenerate → compile again.
-5. Return the final result (success/failure) and error log.
+**Goal**: Generate a complete project directory from the blueprint, integrating template rendering, Java code generation, and resource generation.
 
-**Acceptance Criteria**: Given a blueprint that causes a compilation failure (e.g., missing required fields), the system can automatically correct it and eventually compile successfully.
+**Key outputs**:
 
-**Estimated Time**: 1.5 days
+- `generate_project()` function in `modsmith/generator/project.py`
+- `modsmith/generator/java.py` skeleton
+- `modsmith/generator/resources.py` skeleton
 
----
+**Notes**:
 
-## Task 10: Implement Packaging and Output
-
-**Goal**: Package the generated project as a zip or output a jar.
-
-**Steps**:
-1. Add `package_project(project_dir: Path, output_path: Path) -> None` to `modsmith/generator/project.py`.
-2. Use `shutil.make_archive` to package the project directory as a zip.
-3. If compilation succeeds, you can also copy the jar under `build/libs/` to the output directory.
-4. Provide CLI parameters so users can choose the output format.
-
-**Acceptance Criteria**: After generation, a zip file is obtained at the specified path, and the extracted project can be compiled.
-
-**Estimated Time**: 0.5 day
+- `generate_project()` calls `render_project()`, `generate_java_items()`, `generate_resources()`, and `generate_all_textures()` in sequence.
+- The `context` in `project.py` reads version defaults from `config.py`; the blueprint cannot override versions.
 
 ---
 
-## Task 11: Implement the CLI Entry Point
+## Task 6: Implement Java Code Generator
 
-**Goal**: Provide a user-friendly command-line interface.
+**Corresponding document**: `3.6 Implement Java Code Generator.md`
 
-**Steps**:
-1. Use `typer` in `modsmith/cli.py` to define commands:
-   - `modsmith generate "description"`: main command to generate a mod.
-   - `--output/-o`: specify the output directory.
-   - `--format/-f`: output format (zip/jar).
-   - `--verbose/-v`: show detailed logs.
-2. Integrate all modules:
-   - Call `generate_blueprint` to obtain the blueprint.
-   - Display the blueprint for user confirmation (optional).
-   - Call `generate_project` to generate files.
-   - Call `build_with_retry` to compile and verify.
-   - Call `package_project` to package.
-3. Use `rich` to beautify output: progress bars, success/failure messages, error highlighting.
+**Goal**: Generate complete, compilable Java registration code for each item.
 
-**Acceptance Criteria**: `modsmith generate "create an apple that restores 4 hunger points when eaten"` runs end-to-end and finally outputs a compilable zip.
+**Key outputs**:
 
-**Estimated Time**: 1 day
+- `modsmith/templates/java/ModItemIds.java.jinja`
+- `modsmith/templates/java/ModItems.java.jinja`
+- `modsmith/templates/java/ModItemsGenerated.java.jinja`
+- Complete implementation in `modsmith/generator/java.py`
+
+**Notes**:
+
+- Supports `basic`, `food`, and `tool` types (`fuel` is not implemented for now).
+- Tools use `Item.Properties` methods such as `.sword()` and `.axe()`.
+- Food uses `FoodProperties` and `Consumable`; effects use `ApplyStatusEffectsConsumeEffect` (package path updated).
+- Static field declaration order: declare `FoodProperties`, `Consumable`, and `ToolMaterial` first, then `Item`.
+- `ModItemsGenerated` handles creative tab registration and outputs item registration logs (for runtime verification).
+- `ExampleMod.java` calls `ModItemsGenerated.initialize()`.
+
+---
+
+## Task 7: Implement Resource File Generator
+
+**Corresponding document**: `3.7 Implement Resource File Generator.md`
+
+**Goal**: Generate client item definitions, model JSON, and translation files for each item.
+
+**Key outputs**:
+
+- Complete implementation in `modsmith/generator/resources.py`
+
+**Notes**:
+
+- Tool types use the `minecraft:item/handheld` parent; others use `minecraft:item/generated`.
+- Translation key format: `item.<mod_id>.<item_id>`.
+- Generate `en_us.json` and `zh_cn.json` (if there is a Chinese name).
+
+---
+
+## Task 8: Implement Texture Generator
+
+**Corresponding document**: `3.8 Implement Texture Generator.md`
+
+**Goal**: Generate a 16x16 pixel texture for each item; shape, color, and pattern are determined by the `visual` field in the blueprint. The LLM proactively infers `visual` from the item name, type, and effects; users do not need to mention textures in the description.
+
+**Key outputs**:
+
+- `modsmith/generator/textures.py`: `generate_texture()`, `generate_all_textures()`
+
+**Notes**:
+
+- The `visual` object as a whole is optional, but its internal fields are required if provided. If missing, fall back to defaults; if partially filled, trigger a retry.
+- Fallback mechanism: when there is no `visual`, use an MD5 hash to generate a deterministic color; the default shape is `abstract`.
+
+---
+
+## Task 9: Implement Compilation Verification Module
+
+**Corresponding document**: `3.9 Implement Compilation Verification Module.md`
+
+**Goal**: Automatically run `./gradlew build`; on failure, feed errors back to the LLM to correct the blueprint.
+
+**Key outputs**:
+
+- `run_gradle_build()` and `build_with_retry()` in `modsmith/verifier/gradle.py`
+
+**Notes**:
+
+- Use `subprocess.run` to execute `gradlew build` with a 5-minute timeout.
+- `project_dir` uses `.resolve()` to convert to an absolute path.
+- `_extract_errors` extracts error lines from stdout/stderr and normalizes them to `str`.
+- Retry at most 3 times; each time feed the error information back to the LLM to correct the blueprint.
+
+---
+
+## Task 10: Implement Packaging Output
+
+**Corresponding document**: `3.10 Implement Packaging Output.md`
+
+**Goal**: Package the project as a zip, copy the jar, and save the blueprint and README.
+
+**Key outputs**:
+
+- `package_output()` in `modsmith/packager/archive.py`
+- `run_pipeline()` in `modsmith/pipeline.py`
+
+**Notes**:
+
+- Source zip excludes `build/`, `.gradle/`, `.idea/`, and `run/` directories.
+- Find the non-sources, non-dev jar under `build/libs/`.
+- README includes installation instructions and the complete blueprint JSON.
+- `run_pipeline()` integrates blueprint generation, project generation, compilation verification, and packaging output.
+
+---
+
+## Task 11: Implement CLI Entry Point
+
+**Corresponding document**: `3.11 Implement CLI Entry Point.md`
+
+**Goal**: Integrate ModSmith into a user-friendly command-line tool.
+
+**Key outputs**:
+
+- `version`, `generate`, `chat`, and `web` commands in `modsmith/cli.py`
+
+**Notes**:
+
+- The `generate` command supports `--output`, `--project-dir`, and `--max-retries` options.
+- The `chat` command supports one-shot questions and interactive conversation (`/quit`, `/clear`, `/history`).
+- Use `rich` to beautify output (panels, colored text).
+- Catch exceptions and provide friendly messages.
 
 ---
 
 ## Task 12: End-to-End Testing and Documentation
 
-**Goal**: Validate the entire MVP flow and write usage documentation.
+**Corresponding document**: `3.12 End-to-End Testing and Documentation.md`
 
-**Steps**:
-1. Write test cases:
-   - Test blueprint Schema validation.
-   - Test LLM calls (mock API).
-   - Test the file generator (compare generated results with expectations).
-   - Test compile verification (using a real Gradle build).
-2. End-to-end testing:
-   - Input multiple descriptions (basic item, food, fuel, tool) and verify that all produce compilable projects.
-   - Test the generated mod in-game.
-3. Write the README:
-   - Project introduction, installation method, usage examples.
-   - Blueprint Schema explanation.
-   - FAQ.
-4. Record a demo video or GIF.
+**Goal**: Write unit tests, perform end-to-end verification, and improve the README.
 
-**Acceptance Criteria**: All tests pass; the README is clear and complete; the demo shows the complete flow from natural language to a playable mod.
+**Key outputs**:
 
-**Estimated Time**: 2 days
+- Test files under `tests/`
+- `test_e2e.py`
+- `README.md`
+
+**Notes**:
+
+- Unit tests use mocks to avoid real calls to the LLM and Gradle.
+- Fix the `SCHEMA_PATH` path in tests to avoid adding an extra `modsmith` layer.
+- End-to-end tests cover at least 1-2 item types.
+- README includes installation, configuration, usage, and development instructions.
 
 ---
 
-## Total Time Estimate
+## Task 13: Implement Web UI (Execute Mode)
 
-| Task | Time |
-|------|------|
-| 0. Project initialization | 0.5 day |
-| 1. Blueprint Schema | 0.5 day |
-| 2. Fabric project template | 1 day |
-| 3. LLM calling module | 1 day |
-| 4. Blueprint validation module | 0.5 day |
-| 5. Project generator | 1 day |
-| 6. Java code generator | 2 days |
-| 7. Resource file generator | 1 day |
-| 8. Texture generator | 0.5 day |
-| 9. Compile verification module | 1.5 days |
-| 10. Packaging and output | 0.5 day |
-| 11. CLI entry point | 1 day |
-| 12. End-to-end testing and documentation | 2 days |
-| **Total** | **13 days** |
+**Corresponding document**: `3.13 Implement Web UI.md`
+
+**Goal**: Provide a browser-based graphical interface supporting generation, download, viewing blueprint/README, and one-click game launch verification.
+
+**Key outputs**:
+
+- `modsmith/web/app.py` (FastAPI backend)
+- `modsmith/web/static/index.html` (frontend page)
+- `modsmith web` CLI command
+
+**Notes**:
+
+- Use SSE to push real-time logs.
+- After generation completes, display the contents of `blueprint.json` and `README.md` directly on the page.
+- Provide a "🎮 Verify in Game" button that runs `./gradlew runClient` when clicked.
+- All file paths use `.resolve()` to convert to absolute paths.
+- `run_client` uses `subprocess.Popen` to launch the game in the background without blocking the response.
+- Do not reference Google Fonts; use system font stacks (`--font-sans`, `--font-mono`) so they load directly in mainland China environments.
+- Test file `test_web.py` verifies basic APIs.
+
+---
+
+## Task 14: Implement Automatic Verification Loop Upgrade
+
+**Corresponding document**: `3.14 Automatic Verification Loop Upgrade.md`
+
+**Goal**: Upgrade "launch game + manual check" to "launch game + parse logs to automatically determine mod loading and item registration."
+
+**Key outputs**:
+
+- `run_client_with_log()` in `modsmith/verifier/runtime.py`
+- Output item registration logs in `ModItemsGenerated.java.jinja`
+- Add a `/api/auto_verify` endpoint in `modsmith/web/app.py`
+- Add a "🔍 Log Verification" button in `index.html`
+
+**Notes**:
+
+- `subprocess.Popen` reads `runClient` output line by line and detects key logs in real time.
+- `mod_loaded` is determined by `Hello Fabric world from`.
+- `item_registered` is determined by `item.<mod_id>.<item_id> registered`.
+- Set a `timeout` to prevent waiting indefinitely when game startup fails.
+- Results are returned to the frontend via SSE or direct JSON.
+
+---
+
+## Task 15: Implement Chat Mode (Requirements Clarification)
+
+**Corresponding document**: `3.15 Implement Chat Mode.md`
+
+**Goal**: Make ModSmith act as a requirements consultant, helping users clarify vague ideas into clear, executable mod descriptions. Chat mode does not generate code; it only outputs natural-language answers.
+
+**Key outputs**:
+
+- `chat_response()` and `_build_chat_system_prompt()` in `modsmith/llm/chat.py`
+- Add a `chat` command in `modsmith/cli.py`
+- Test script `test_chat.py`
+
+**Notes**:
+
+- Role: requirements consultant, not technical mentor.
+- Clear capability boundaries: only `basic`, `food`, and `tool` are supported; out-of-scope requests (blocks, crops, entities, etc.) are gently declined and guided to a similar type.
+- Clarification dimensions are limited: only ask about type, name, effects, values, and appearance; do not ask about acquisition methods, crafting, planting, enchanting, or other content ModSmith does not generate.
+- Do not answer technical questions: if the user asks "how many hearts" or "what acquisition methods are there," briefly acknowledge and steer back to requirements.
+- Do not fabricate out-of-scope content: do not design planting steps or crafting recipes.
+- End with a fixed format: mark with `【需求摘要】` (Requirements Summary) for easy frontend extraction.
+- Answer style: Simplified Chinese, conversational, 3-4 sentences, no technical jargon, no code blocks.
+- Support multi-turn conversation (`history` parameter); CLI interactive mode supports `/quit`, `/clear`, `/history`.
+
+---
+
+## Task 16: Implement Mode Routing and Frontend Integration
+
+**Corresponding document**: `3.16 Implement Mode Routing and Frontend Integration.md`
+
+**Goal**: Support both Chat and Execute modes in the Web UI with tab switching; open Chat by default; after a Chat conversation ends, generate a requirements summary in one click and switch to Execute to generate the mod.
+
+**Key outputs**:
+
+- Add four endpoints in `modsmith/web/app.py`: `/api/chat`, `/api/chat/stream/{session_id}`, `/api/chat/clear`, `/api/chat/summarize`
+- Add mode-switching tabs in `index.html` (Chat first, Execute second), with Chat open by default
+- Chat UI: message bubbles, input box, send button, quick chips, clear button, organize-requirements button
+- `summarizeToExecute()` calls the backend summary endpoint and fills the result into the Execute description box
+
+**Notes**:
+
+- `CHAT_SESSIONS` in-memory storage is completely independent from `TASKS`.
+- Chat supports SSE streaming output (typewriter effect).
+- Chat history is persisted with `localStorage`, restored after refresh, and remains on the Chat tab.
+- `/api/chat/summarize` first extracts the `【需求摘要】` marker, with LLM rewrite as fallback.
+- If the summary is empty or "not specified," prompt the user to continue the conversation instead of generating a junk description.
+- Mode switching does not lose existing Execute results.
+- The default tab is Chat: `currentMode = 'chat'`, and `DOMContentLoaded` explicitly calls `switchMode('chat', ...)`.
+- Tab order: Concept Q&A (Chat) → Generate Mod (Execute).
+
+---
+
+## Future Extensions
+
+- Support more item types (blocks, armor, entities)
+- Add fuel support (waiting for a stable Fabric API solution on 26.2+)
+- Change `/api/auto_verify` to an async task + SSE progress push
+- True streaming output for Chat (calling Zhipu API's streaming endpoint)
+- Persist Chat conversations to SQLite so they survive service restarts
+- Multi-item requirements: describe multiple items in one conversation and clarify them one by one
+- Multi-user concurrency and task history
+- Publish to PyPI
+- Integrate more LLM backends
+
+---
+
+**End of task list.** Execute in order; commit to Git after each completed task to keep it rollback-friendly. Record and resolve issues as they arise.
